@@ -5,7 +5,7 @@ from __future__ import annotations
 MESSAGES: dict[str, dict[str, str]] = {
     "zh-CN": {
         "none_value": "无",
-        "llm.usage": "用法：/大模型开关 切换当前会话的大模型聊天；/大模型开关 恢复默认 跟随配置文件",
+        "llm.usage": "用法：/大模型 切换当前会话的大模型聊天；/大模型 默认 跟随配置文件",
         "llm.inherit_done": "已恢复默认，大模型聊天跟随配置文件的设置。",
         "llm.on": "已为当前会话开启大模型聊天。",
         "llm.off": "已为当前会话关闭大模型聊天。",
@@ -39,23 +39,23 @@ MESSAGES: dict[str, dict[str, str]] = {
         "conv.del_done": "已删除当前对话。用 /切换对话 <序号> 切换到其他对话，或 /new 新建。",
         "persona.help": (
             "当前会话的人格: {current}\n默认人格: {default}\n\n"
-            "/人格 列表：查看所有人格\n"
             "/人格 <名称>：切换人格\n"
-            "/人格 查看 <名称>：查看人格内容\n"
-            "/人格 取消：不使用人格\n"
-            "/人格 恢复默认：跟随配置文件的默认人格"
+            "/人格 默认：跟随配置文件的默认人格\n"
+            "/人格列表：查看所有人格\n"
+            "/查看人格 <名称>：查看人格内容\n"
+            "/取消人格：不使用人格"
         ),
         "persona.name_override": "{name}（本会话单独设置）",
         "persona.list_header": "📂 人格列表：\n",
         "persona.list_count": "\n共 {count} 个人格",
-        "persona.list_tip": "*发送 /人格 <名称> 切换，/人格 查看 <名称> 查看内容",
-        "persona.view_usage": "用法：/人格 查看 <名称>",
+        "persona.list_tip": "*发送 /人格 <名称> 切换，/查看人格 <名称> 查看内容",
+        "persona.view_usage": "用法：/查看人格 <名称>",
         "persona.view_detail": "人格 {name} 的内容：\n{prompt}",
         "persona.view_missing": "人格 {name} 不存在",
         "persona.unset_done": "已取消人格。",
         "persona.inherit_done": "已恢复默认，跟随配置文件的默认人格。",
         "persona.set_done": "人格切换成功。想避免之前的对话影响新人格，可以发送 /reset 清空上下文。",
-        "persona.not_found": "没有这个人格，发送 /人格 列表 查看所有人格。",
+        "persona.not_found": "没有这个人格，发送 /人格列表 查看所有人格。",
     },
     "en-US": {
         "none_value": "None",
@@ -93,23 +93,23 @@ MESSAGES: dict[str, dict[str, str]] = {
         "conv.del_done": "The current conversation has been deleted. Use /switch <index> to switch to another one or /new to create one.",
         "persona.help": (
             "Current session persona: {current}\nDefault persona: {default}\n\n"
-            "/persona list: list personas\n"
             "/persona <name>: switch persona\n"
-            "/persona view <name>: show a persona\n"
-            "/persona unset: use no persona\n"
-            "/persona --inherit: follow the profile default"
+            "/persona --inherit: follow the profile default\n"
+            "/personas: list personas\n"
+            "/personaview <name>: show a persona\n"
+            "/personaunset: use no persona"
         ),
         "persona.name_override": "{name} (session override)",
         "persona.list_header": "📂 Personas:\n",
         "persona.list_count": "\n{count} personas in total",
-        "persona.list_tip": "*Use /persona <name> to switch and /persona view <name> to view one",
-        "persona.view_usage": "Usage: /persona view <name>",
+        "persona.list_tip": "*Use /persona <name> to switch and /personaview <name> to view one",
+        "persona.view_usage": "Usage: /personaview <name>",
         "persona.view_detail": "Persona {name}:\n{prompt}",
         "persona.view_missing": "Persona {name} does not exist",
         "persona.unset_done": "Persona cleared.",
         "persona.inherit_done": "The persona now follows the profile default again.",
         "persona.set_done": "Persona switched. Use /reset to clear the context if you do not want earlier messages to affect it.",
-        "persona.not_found": "That persona does not exist. Use /persona list to see all personas.",
+        "persona.not_found": "That persona does not exist. Use /personas to see all personas.",
     },
 }
 

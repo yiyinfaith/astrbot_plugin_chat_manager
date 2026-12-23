@@ -19,7 +19,7 @@ class LLMSwitch:
         self._lock = asyncio.Lock()  # 连续发送时逐条处理，避免两次切换互相抵消
 
     async def toggle(self, context: Any, umo: str, mode: str = "") -> str:
-        """没有参数时切换开关，「恢复默认」去掉本会话的单独设置。"""
+        """没有参数时切换开关，「默认」去掉本会话的单独设置。"""
         locale = await context.get_locale(umo)
         mode = mode.strip()
         if mode in INHERIT_WORDS:

@@ -184,23 +184,41 @@ class ChatManagerPlugin(Star):
             text = "压缩失败，请稍后再试 ❌"
         yield event.plain_result(text)
 
-    # ------------------------------------------------------------ 人格与大模型开关
+    # ------------------------------------------------------------ 人格与大模型
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command("人格", alias={"persona"})
-    async def persona_cmd(self, event: AstrMessageEvent, args: GreedyStr):
-        """查看或切换当前会话的人格：/人格 [名称]"""
-        yield self._text(event, await persona.persona(self.context, event, args))
+    async def persona_cmd(self, event: AstrMessageEvent, name: GreedyStr):
+        """查看或切换当前会话的人格：/人格 [名称|默认]"""
+        yield self._text(event, await persona.persona(self.context, event, name))
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("大模型开关", alias={"llm"})
+    @filter.command("人格列表", alias={"personas"})
+    async def persona_list_cmd(self, event: AstrMessageEvent):
+        """查看所有人格"""
+        yield self._text(event, await persona.persona_list(self.context, event))
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @filter.command("查看人格", alias={"personaview"})
+    async def persona_view_cmd(self, event: AstrMessageEvent, name: GreedyStr):
+        """查看人格内容：/查看人格 <名称>"""
+        yield self._text(event, await persona.view(self.context, event, name))
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @filter.command("取消人格", alias={"personaunset"})
+    async def persona_unset_cmd(self, event: AstrMessageEvent):
+        """当前会话不使用人格"""
+        yield event.plain_result(await persona.unset(self.context, event))
+
+    @filter.permission_type(filter.PermissionType.ADMIN)
+    @filter.command("大模型", alias={"llm"})
     async def llm_cmd(self, event: AstrMessageEvent, mode: GreedyStr):
-        """开启或关闭当前会话的大模型聊天"""
+        """开启或关闭当前会话的大模型聊天：/大模型 [默认]"""
         yield event.plain_result(await self.llm_switch.toggle(self.context, event.unified_msg_origin, mode))
 
     # ------------------------------------------------------------ 系统状态
 
-    @filter.command("status")
+    @filter.command("系统状态", alias={"status"})
     async def status_cmd(self, event: AstrMessageEvent):
         """查看系统运行状态图：CPU、内存、磁盘、网络、插件数量与运行时长"""
         if not self._on("status"):

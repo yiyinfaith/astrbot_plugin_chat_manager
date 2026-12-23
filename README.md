@@ -22,24 +22,18 @@
 | `/取消回退` | 无 | 恢复刚才回退的内容，要在下一次对话前、30 分钟内使用 | 所有人 |
 | `/上下文` | `/context` | 查看上下文 Token 和占模型上限的比例 | 所有人 |
 | `/压缩` | `/compact` | 把较早的对话总结成摘要，缩短上下文 | 所有人 |
-| `/人格 [名称]` | `/persona` | 查看或切换当前会话的人格 | 管理员 |
-| `/大模型开关` | `/llm` | 开启或关闭当前会话的大模型聊天 | 管理员 |
-| `/status` | 无 | 生成系统状态图 | 所有人 |
+| `/人格 [名称\|默认]` | `/persona` | 切换当前会话的人格，不带参数时查看当前人格 | 管理员 |
+| `/人格列表` | `/personas` | 查看所有人格 | 管理员 |
+| `/查看人格 <名称>` | `/personaview` | 查看人格内容 | 管理员 |
+| `/取消人格` | `/personaunset` | 当前会话不使用人格 | 管理员 |
+| `/大模型 [默认]` | `/llm` | 开启或关闭当前会话的大模型聊天 | 管理员 |
+| `/系统状态` | `/status` | 生成系统状态图 | 所有人 |
 
 权限和指令名可以在 AstrBot 面板的指令管理里修改。新建对话、清空上下文用 AstrBot 自带的 `/new`、`/reset`。
 
-### 人格
+### 恢复默认设置
 
-| 用法 | 说明 |
-| --- | --- |
-| `/人格` | 查看当前人格和默认人格 |
-| `/人格 列表` | 查看所有人格 |
-| `/人格 <名称>` | 切换人格，名称可以包含空格 |
-| `/人格 查看 <名称>` | 查看人格内容 |
-| `/人格 取消` | 不使用人格 |
-| `/人格 恢复默认` | 去掉本会话的单独设置，跟随配置文件 |
-
-英文参数 `list`、`view`、`unset`、`--inherit` 同样可用。`/大模型开关 恢复默认` 也会让开关重新跟随配置文件。
+`/人格` 和 `/大模型` 只影响当前会话。发送 `/人格 默认` 或 `/大模型 默认`，会去掉本会话的单独设置，重新跟随配置文件；`默认` 也可以写成 `--inherit`。
 
 ### 上下文与压缩
 
@@ -57,7 +51,7 @@
 | --- | --- | --- |
 | `rewind.enable` | 开 | `/回退`、`/取消回退` |
 | `compact.enable` | 开 | `/上下文`、`/压缩` |
-| `status.enable` | 开 | `/status` |
+| `status.enable` | 开 | `/系统状态` |
 | `status.is_use_default` | 开 | 从内置图库随机选背景图 |
 | `status.background_images` | 空 | 自定义背景图链接，只支持公网图片，和内置图库一起随机 |
 | `status.botNameColorful` | 关 | 标题使用彩虹渐变色 |
@@ -91,7 +85,7 @@
 
 ## 参考与致谢
 
-- 对话、人格和大模型开关指令移植自 AstrBot 官方的 [builtin_commands_extension](https://github.com/AstrBotDevs/builtin_commands_extension)。
+- 对话、人格和大模型指令移植自 AstrBot 官方的 [builtin_commands_extension](https://github.com/AstrBotDevs/builtin_commands_extension)。
 - 对话回退参考 [llm_amnesia](https://github.com/SinkAbyss/astrbot_plugin_llm_amnesia)，系统状态图参考 [status-pro](https://github.com/tinkerbellqwq/astrbot_plugin_status-pro)。
 
 感谢以上项目的作者。本插件以 [AGPL-3.0](LICENSE) 许可发布。

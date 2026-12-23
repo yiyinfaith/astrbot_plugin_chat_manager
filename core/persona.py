@@ -13,10 +13,7 @@ NO_PERSONA = "[%None]"
 ASTRBOT_PATH = "agent.config.persona.persona_id"
 THIRD_PARTY_PATH = "agent.config.persona_id"
 
-LIST_WORDS = {"列表", "list"}
-VIEW_WORDS = {"查看", "view"}
-UNSET_WORDS = {"取消", "unset"}
-INHERIT_WORDS = {"恢复默认", "--inherit"}
+INHERIT_WORDS = {"默认", "--inherit"}
 
 
 def _display(persona_id: str | None, locale: str) -> str:
@@ -49,7 +46,8 @@ def _folder_lines(folders: list[dict], personas: list[Any], depth: int = 0) -> l
     return lines
 
 
-async def _list(context: Any, locale: str) -> str:
+async def persona_list(context: Any, event: Any) -> str:
+    locale = await context.get_locale(event.unified_msg_origin)
     manager = context.persona_manager
     personas = list(manager.personas)
     lines = _folder_lines(await manager.get_folder_tree(), personas)
@@ -73,37 +71,39 @@ async def _select(context: Any, umo: str, persona_id: str | None) -> None:
     await update_overrides(umo, changes)
 
 
-async def persona(context: Any, event: Any, args: str) -> str:
-    """处理 `/人格` 的参数，返回要回复的文字。"""
+async def view(context: Any, event: Any, name: str) -> str:
+    locale = await context.get_locale(event.unified_msg_origin)
+    name = name.strip()
+    if not name:
+        return translate("persona.view_usage", locale)
+    found = context.persona_manager.get_persona_v3_by_id(name)
+    if not found:
+        return translate("persona.view_missing", locale, name=name)
+    return translate("persona.view_detail", locale, name=name, prompt=found["prompt"])
+
+
+async def unset(context: Any, event: Any) -> str:
+    umo = event.unified_msg_origin
+    await _select(context, umo, NO_PERSONA)
+    return translate("persona.unset_done", await context.get_locale(umo))
+
+
+async def persona(context: Any, event: Any, name: str) -> str:
+    """没有参数时显示当前人格和用法；「默认」去掉本会话的单独设置，其余按名称切换。"""
     umo = event.unified_msg_origin
     locale = await context.get_locale(umo)
-    args = args.strip()
-    if not args:
+    name = name.strip()
+    if not name:
         current = await current_persona_name(context, event, locale)
         overrides = await get_overrides(umo)
         if ASTRBOT_PATH in overrides or THIRD_PARTY_PATH in overrides:
             current = translate("persona.name_override", locale, name=current)
         return translate(
             "persona.help", locale, current=current, default=_display(_profile_default(context, umo), locale))
-
-    word, _, rest = args.partition(" ")
-    rest = rest.strip()
-    if args in LIST_WORDS:
-        return await _list(context, locale)
-    if word in VIEW_WORDS:
-        if not rest:
-            return translate("persona.view_usage", locale)
-        found = context.persona_manager.get_persona_v3_by_id(rest)
-        if not found:
-            return translate("persona.view_missing", locale, name=rest)
-        return translate("persona.view_detail", locale, name=rest, prompt=found["prompt"])
-    if args in UNSET_WORDS:
-        await _select(context, umo, NO_PERSONA)
-        return translate("persona.unset_done", locale)
-    if args in INHERIT_WORDS:
+    if name in INHERIT_WORDS:
         await _select(context, umo, None)
         return translate("persona.inherit_done", locale)
-    if not context.persona_manager.get_persona_v3_by_id(args):
+    if not context.persona_manager.get_persona_v3_by_id(name):
         return translate("persona.not_found", locale)
-    await _select(context, umo, args)
+    await _select(context, umo, name)
     return translate("persona.set_done", locale)

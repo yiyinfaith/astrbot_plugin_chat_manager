@@ -13,7 +13,8 @@ SCHEMA = json.loads((PLUGIN_DIR / "_conf_schema.json").read_text(encoding="utf-8
 COMMANDS = {
     "对话列表": "ls", "切换对话": "switch", "重命名对话": "rename", "删除对话": "del", "历史记录": "history",
     "新建群对话": "groupnew", "回退": None, "取消回退": None, "上下文": "context", "压缩": "compact",
-    "人格": "persona", "大模型开关": "llm", "status": None,
+    "人格": "persona", "人格列表": "personas", "查看人格": "personaview", "取消人格": "personaunset",
+    "大模型": "llm", "系统状态": "status",
 }
 
 
@@ -629,7 +630,8 @@ def test_registered_commands(main_module):
     permissions = {commands[k].command_name: f.permission_type for k, f in _filters(main_module, PermissionTypeFilter).items()}
     admin = PermissionType.ADMIN
     assert permissions == {
-        "新建群对话": admin, "人格": admin, "大模型开关": admin, "删除对话": PermissionType.SHARED_GROUP_ADMIN}
+        "新建群对话": admin, "人格": admin, "人格列表": admin, "查看人格": admin, "取消人格": admin,
+        "大模型": admin, "删除对话": PermissionType.SHARED_GROUP_ADMIN}
 
 
 def test_disabled_groups_disable_handlers(plugin, main_module):
@@ -900,23 +902,23 @@ def test_persona(real):
     async def go():
         text = await say("")
         assert "当前会话的人格: default\n默认人格: default" in text and "单独设置" not in text
-        for word in ("列表", "list"):
-            text = await say(word)
-            assert "├ 📁 角色/\n│ ├ 👤 猫 娘\n\n👤 default" in text and "共 2 个" in text
-        for word in ("查看", "view"):
-            assert "喵" in await say(f"{word} 猫 娘")
-            assert "不存在" in await say(f"{word} 无此人") and "用法" in await say(word)
-        assert "没有这个人格" in await say("无此人") and not real.overrides
+        text = (await ask(p.persona_list_cmd))[0]
+        assert "├ 📁 角色/\n│ ├ 👤 猫 娘\n\n👤 default" in text and "共 2 个" in text
+        assert "喵" in (await ask(p.persona_view_cmd, " 猫 娘 "))[0]
+        assert "不存在" in (await ask(p.persona_view_cmd, "无此人"))[0]
+        assert "用法" in (await ask(p.persona_view_cmd, ""))[0]
+        for word in ("无此人", "列表", "取消", "恢复默认"):
+            assert "没有这个人格" in await say(word) and not real.overrides
         assert "切换成功" in await say(" 猫 娘 ") and real.overrides[UMO] == {key: "猫 娘"}
         text = await say("")
         assert "猫 娘（本会话单独设置）\n默认人格: default" in text
-        assert "已取消" in await say("取消") and real.overrides[UMO] == {key: "[%None]"}
+        assert "已取消" in (await ask(p.persona_unset_cmd))[0] and real.overrides[UMO] == {key: "[%None]"}
         assert "当前会话的人格: 无（" in await say("")
         assert "恢复默认" in await say("--inherit") and real.overrides[UMO] == {}
         real.context.config = {"agent": {"runtime": "dify", "config": {}}}
         await say("猫 娘")
         assert real.overrides[UMO] == {"agent.config.persona_id": "猫 娘"}
-        await say("恢复默认")
+        await say("默认")
         assert real.overrides[UMO] == {}
 
     run(go())
@@ -931,7 +933,7 @@ def test_llm_switch(real):
     async def go():
         assert "关闭" in await say() and real.overrides[UMO] == {key: False}
         assert "开启" in await say() and real.overrides[UMO] == {key: True}
-        assert "恢复默认" in await say("恢复默认") and real.overrides[UMO] == {}
+        assert "恢复默认" in await say("默认") and real.overrides[UMO] == {}
         assert "用法" in await say("乱写") and real.overrides[UMO] == {}
         await asyncio.gather(say(), say())
         assert real.overrides[UMO] == {key: True}
