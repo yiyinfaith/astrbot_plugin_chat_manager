@@ -26,6 +26,15 @@ async def current_persona_name(context: Any, event: Any, locale: str) -> str:
     return _display(selected[0], locale)
 
 
+async def described_persona(context: Any, event: Any, locale: str) -> str:
+    """当前人格的名称，本会话单独设置过时会注明。"""
+    name = await current_persona_name(context, event, locale)
+    overrides = await get_overrides(event.unified_msg_origin)
+    if ASTRBOT_PATH in overrides or THIRD_PARTY_PATH in overrides:
+        return translate("persona.name_override", locale, name=name)
+    return name
+
+
 def _profile_default(context: Any, umo: str) -> str | None:
     """配置文件里的默认人格，不含当前会话的单独设置。"""
     profile = profile_config(context, umo)
@@ -94,12 +103,9 @@ async def persona(context: Any, event: Any, name: str) -> str:
     locale = await context.get_locale(umo)
     name = name.strip()
     if not name:
-        current = await current_persona_name(context, event, locale)
-        overrides = await get_overrides(umo)
-        if ASTRBOT_PATH in overrides or THIRD_PARTY_PATH in overrides:
-            current = translate("persona.name_override", locale, name=current)
         return translate(
-            "persona.help", locale, current=current, default=_display(_profile_default(context, umo), locale))
+            "persona.help", locale, current=await described_persona(context, event, locale),
+            default=_display(_profile_default(context, umo), locale))
     if name in INHERIT_WORDS:
         await _select(context, umo, None)
         return translate("persona.inherit_done", locale)

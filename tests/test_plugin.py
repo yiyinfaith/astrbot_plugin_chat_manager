@@ -12,7 +12,7 @@ PLUGIN_DIR = Path(__file__).resolve().parent.parent
 SCHEMA = json.loads((PLUGIN_DIR / "_conf_schema.json").read_text(encoding="utf-8"))
 COMMANDS = {
     "对话列表": "ls", "切换对话": "switch", "重命名对话": "rename", "删除对话": "del", "历史记录": "history",
-    "回退": None, "取消回退": None, "上下文": "context", "压缩": "compact",
+    "回退": None, "取消回退": None, "对话状态": "context", "压缩": "compact",
     "人格": "persona", "人格列表": "personas", "查看人格": "personaview", "取消人格": "personaunset",
     "大模型": "llm", "系统状态": "status",
 }
@@ -568,37 +568,57 @@ def test_prompt_cache_is_bounded(main_module):
     assert cache.get("c0") is None and cache.get(f"c{i}") == (None, None, []) and len(cache._items) == main_module.compact.MAX_PROMPTS
 
 
-def test_context_command_shows_latest_actual_input(main_module, plugin, tmp_path, monkeypatch):
+def test_state_context_and_usage(main_module, plugin, tmp_path, monkeypatch):
     from astrbot.core.utils.llm_metadata import LLM_METADATAS
 
     env = _compact_env(main_module, plugin, tmp_path, monkeypatch)
     env.chat.provider_config["max_context_tokens"] = 100000
 
+    async def is_enabled(context, umo):
+        return True
+
+    async def persona(context, event, locale):
+        return "猫娘"
+
+    monkeypatch.setattr(main_module.state, "is_enabled", is_enabled)
+    monkeypatch.setattr(main_module.state, "described_persona", persona)
+    compression = env.config["agent"]["config"]["compression"]
+
     async def ask():
-        event = FakeEvent("上下文")
+        event = FakeEvent("对话状态")
         event.unified_msg_origin = COMPACT_UMO
-        return (await collect(plugin.context_cmd(event)))[0][1]
+        return (await collect(plugin.state_cmd(event)))[0][1]
 
     async def go():
         await env.setup()
         first = await ask()
+        compression["overflow_strategy"] = "truncate_by_turns"
+        env.chat.provider_config["max_context_tokens"] = 25000
+        assert "自动截断: 超过 20,500 时丢弃最早的对话，下次对话时执行" in await ask()
+        compression["overflow_strategy"] = "llm_compress"
+        env.chat.provider_config["max_context_tokens"] = 100000
         env.remember()
         await env.send()
         compacted = await ask()
         env.chat.provider_config.pop("max_context_tokens")
         fallback = await ask()
         monkeypatch.setitem(LLM_METADATAS, "chat-model", {"limit": {"context": 0, "output": 0}})
-        assert "上下文 Token: 13,000（未知模型上限）" in await ask()
-        await env.mgr.update_conversation(COMPACT_UMO, env.cid, token_usage=0)
-        unknown = await ask()
+        text = await ask()
+        assert "上下文: 13,000（未知模型上限）" in text and "自动压缩" not in text
+        history = (await env.read()).history
         await env.mgr.update_conversation(COMPACT_UMO, env.cid, history=[])
-        return first, compacted, fallback, unknown, await ask()
+        assert "还没有请求记录" in await ask() and "累计用量" in await ask()
+        await env.mgr.update_conversation(COMPACT_UMO, env.cid, history=json.loads(history))
+        await env.mgr.update_conversation(COMPACT_UMO, env.cid, token_usage=0)
+        return first, compacted, fallback, await ask()
 
-    first, compacted, fallback, unknown, empty = run(go())
-    # 只看最近一次请求（12000 + 缓存 10000），不累加更早的 100000
-    assert "上下文 Token: 22,000 / 100,000（22.0%）" in first and "历史消息数: 24" in first and "chat-model" in first
-    assert "上下文 Token: 13,000 / 100,000" in compacted
-    assert "/ 128,000" in fallback and "没有请求记录" in unknown and "是空的" in empty
+    first, compacted, fallback, unknown = run(go())
+    assert f"对话: 新对话({env.cid[:4]})\n创建: 20" in first and "· 共 12 轮\n人格: 猫娘\n大模型: 已开启 · chat-model\n" in first
+    # 上下文只看最近一次请求（12000 + 缓存 10000）；累计用量是两次请求的总和
+    assert first.endswith(
+        "上下文: 22,000 / 100,000（22.0%）\n自动压缩: 超过 82,000 时触发，还差 60,000\n"
+        "累计用量: 输入 122,000（缓存命中 16.4%）· 输出 1,000")
+    assert "上下文: 13,000 / 100,000" in compacted and "/ 128,000" in fallback and "还没有请求记录" in unknown
     assert not any(call.get("prompt") is None for call in env.chat.calls)  # 查看本身不请求模型
 
 
@@ -773,6 +793,36 @@ def test_conversation_commands(real):
 
         real.context.locale = "en-US"
         assert "Usage: /switch" in (await ask(p.switch_cmd))[0]
+
+    run(go())
+
+
+def test_state_follows_session_settings(real):
+    p = real.plugin
+
+    async def no_provider(umo=None):
+        return None
+
+    async def go():
+        await real.db.initialize()
+        real.context.get_db = lambda: real.db
+        real.context.get_using_provider_async = no_provider
+        text, _ = await ask(p.state_cmd)
+        assert text == "📊 对话状态\n对话: 无\n人格: default\n大模型: 已开启\n会话隔离: 全群共用对话"
+        await ask(p.persona_cmd, "猫 娘")
+        await ask(p.llm_cmd, "")
+        await real.mgr.new_conversation(UMO, title="计划")
+        text, _ = await ask(p.state_cmd)
+        assert "对话: 计划(" in text and "共 0 轮" in text and "人格: 猫 娘（本会话单独设置）" in text
+        assert "大模型: 已关闭" in text and "还没有请求记录" in text and "累计用量" not in text
+        assert "  人格: 猫 娘\n  上次更新" in (await ask(p.list_cmd))[0]
+        private = FakeEvent(group_id="", platform="aiocqhttp")
+        assert "会话隔离: 私聊" in (await collect(p.state_cmd(private)))[0][1]
+        real.context.config = {"agent": {"runtime": "dify", "config": {}}}
+        text, _ = await ask(p.state_cmd)
+        assert "第三方 Agent" in text and "对话: " not in text and "人格: " in text
+        real.context.locale = "en-US"
+        assert "Conversation status" in (await ask(p.state_cmd))[0]
 
     run(go())
 

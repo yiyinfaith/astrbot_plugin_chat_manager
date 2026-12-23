@@ -66,11 +66,19 @@ def load_history(raw) -> list[dict]:
     return data
 
 
+def _round_starts(history: list[dict]) -> list[int]:
+    return [i for i, msg in enumerate(history) if isinstance(msg, dict) and msg.get("role") == "user"]
+
+
+def count_rounds(history: list[dict]) -> int:
+    return len(_round_starts(history))
+
+
 def split_rounds(history: list[dict], rounds: int) -> tuple[list[dict], list[dict]] | None:
     """以每条 user 消息为一轮的起点切出最近 rounds 轮；被中断、没有回复的提问也算一轮。"""
     if rounds <= 0:
         return None
-    starts = [i for i, msg in enumerate(history) if isinstance(msg, dict) and msg.get("role") == "user"]
+    starts = _round_starts(history)
     if len(starts) < rounds:
         return None
     cut = starts[-rounds]
@@ -231,8 +239,7 @@ class Rewinder:
                 return "对话历史格式异常，无法回退 ❌"
             parts = split_rounds(history, rounds)
             if parts is None:
-                count = sum(1 for m in history if isinstance(m, dict) and m.get("role") == "user")
-                return f"只有 {count} 轮对话，无法回退 {rounds} 轮 ❌"
+                return f"只有 {count_rounds(history)} 轮对话，无法回退 {rounds} 轮 ❌"
             kept, removed = parts
             turns = extract_replay_turns(kept)
             try:

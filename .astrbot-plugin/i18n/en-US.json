@@ -2,6 +2,6 @@
   "metadata": {
     "display_name": "Chat Manager",
     "short_desc": "Switch and rewind conversations, compact context, change personas and view system status.",
-    "desc": "List, switch, rename and delete conversations, rewind recent turns, inspect and compact the context, change personas, toggle LLM chat, and render server status as an image."
+    "desc": "List, switch, rename and delete conversations, rewind recent turns, check conversation status, compact the context, change personas, toggle LLM chat, and render server status as an image."
   }
 }

@@ -21,7 +21,7 @@ def _clean_group_context(event: Any) -> None:
     event.set_extra("_clean_group_context_session", True)
 
 
-def _is_isolated(context: Any, event: Any) -> bool:
+def is_isolated(context: Any, event: Any) -> bool:
     """是否每人一个会话。群聊以实际生效的隔离状态为准，有的平台不支持。"""
     isolated = event.get_extra("_session_isolated", None) if event.get_group_id() else None
     if isolated is None:
@@ -80,11 +80,14 @@ async def conversation_list(context: Any, event: Any, page: int = 1) -> str:
     start = (page - 1) * PAGE_SIZE
     untitled = translate("conv.new_title", locale)
 
+    # AstrBot 的人格按会话保存，不区分对话，所以每个对话生效的都是同一个
+    persona = await current_persona_name(context, event, locale)
     parts = [translate("conv.list_header", locale)]
     for index, conv in enumerate(conversations[start : start + PAGE_SIZE], start + 1):
         updated = datetime.fromtimestamp(conv.updated_at).strftime("%m-%d %H:%M")
         parts.append(translate(
-            "conv.list_item", locale, index=index, title=conv.title or untitled, cid=conv.cid[:4], updated=updated))
+            "conv.list_item", locale, index=index, title=conv.title or untitled, cid=conv.cid[:4],
+            persona=persona, updated=updated))
     if not conversations:
         parts.append(translate("conv.list_empty", locale))
     parts.append(translate("conv.list_separator", locale))
@@ -95,8 +98,8 @@ async def conversation_list(context: Any, event: Any, page: int = 1) -> str:
         parts.append(translate("conv.current", locale, title=title, cid=cid[:4]))
     else:
         parts.append(translate("conv.current_none", locale))
-    parts.append(translate("conv.current_persona", locale, name=await current_persona_name(context, event, locale)))
-    scope = "conv.isolation_personal" if _is_isolated(context, event) else "conv.isolation_group"
+    parts.append(translate("conv.current_persona", locale, name=persona))
+    scope = "conv.isolation_personal" if is_isolated(context, event) else "conv.isolation_group"
     parts.append(translate(scope, locale))
     if total:
         parts.append("\n" + translate("conv.page", locale, page=page, total=total))

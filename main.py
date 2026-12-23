@@ -15,7 +15,7 @@ from astrbot.api.provider import ProviderRequest
 from astrbot.api.star import Context, Star, StarTools
 from astrbot.core.star.filter.command import GreedyStr
 
-from .core import compact, conversation, persona, rewind, status
+from .core import compact, conversation, persona, rewind, state, status
 from .core.common import PLUGIN_NAME, SKIP_SHIKI, TempFiles, command_rest, section
 from .core.llm_switch import LLMSwitch
 
@@ -87,6 +87,16 @@ class ChatManagerPlugin(Star):
         """查看对话列表：/对话列表 [页码]"""
         yield self._text(event, await conversation.conversation_list(self.context, event, page))
 
+    @filter.command("对话状态", alias={"context"})
+    async def state_cmd(self, event: AstrMessageEvent):
+        """查看当前对话的状态：轮数、人格、大模型、上下文长度和累计用量"""
+        try:
+            text = await state.describe(self.context, self._conversations(), event)
+        except Exception as exc:
+            logger.error(f"[对话状态] 查看失败: {exc}", exc_info=True)
+            text = "查看对话状态失败，请稍后再试 ❌"
+        yield self._text(event, text)
+
     @filter.command("切换对话", alias={"switch"})
     async def switch_cmd(self, event: AstrMessageEvent, index: int | None = None):
         """按对话列表里的序号切换对话：/切换对话 <序号>"""
@@ -125,17 +135,7 @@ class ChatManagerPlugin(Star):
         """恢复刚才回退掉的对话"""
         yield event.plain_result(await self.rewinder.restore(self._conversations(), event.unified_msg_origin))
 
-    # ------------------------------------------------------------ 上下文查看与压缩
-
-    @filter.command("上下文", alias={"context"})
-    async def context_cmd(self, event: AstrMessageEvent):
-        """查看当前上下文有多长，包含人格、工具说明和历史"""
-        try:
-            text = await compact.describe(self.context, self._conversations(), event.unified_msg_origin)
-        except Exception as exc:
-            logger.error(f"[上下文] 查看失败: {exc}", exc_info=True)
-            text = "查看上下文失败，请稍后再试 ❌"
-        yield event.plain_result(text)
+    # ------------------------------------------------------------ 上下文压缩
 
     @filter.command("压缩", alias={"compact"})
     async def compact_cmd(self, event: AstrMessageEvent):

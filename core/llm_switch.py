@@ -14,6 +14,14 @@ from .runner import profile_config
 ENABLE_PATH = "provider_settings.enable"
 
 
+async def is_enabled(context: Any, umo: str) -> bool:
+    """本会话没有单独设置时，取配置文件里的值。"""
+    enabled = (await get_overrides(umo)).get(ENABLE_PATH)
+    if enabled is None:
+        enabled = (profile_config(context, umo).get("provider_settings") or {}).get("enable", True)
+    return bool(enabled)
+
+
 class LLMSwitch:
     def __init__(self) -> None:
         self._lock = asyncio.Lock()  # 连续发送时逐条处理，避免两次切换互相抵消
@@ -28,10 +36,6 @@ class LLMSwitch:
         if mode:
             return translate("llm.usage", locale)
         async with self._lock:
-            enabled = (await get_overrides(umo)).get(ENABLE_PATH)
-            if enabled is None:
-                # 本会话没有单独设置，按配置文件里的值切换
-                settings = profile_config(context, umo).get("provider_settings") or {}
-                enabled = settings.get("enable", True)
+            enabled = await is_enabled(context, umo)
             await update_overrides(umo, {ENABLE_PATH: not enabled})
         return translate("llm.off" if enabled else "llm.on", locale)
