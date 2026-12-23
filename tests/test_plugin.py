@@ -268,9 +268,6 @@ def test_new_llm_request_invalidates_rewind(plugin):
     # 新对话后旧分支 c1 已被顺手清理，只留当前分支
     assert "c1" not in mgr.conversations and len(mgr.conversations) == 1
     assert "没有可恢复" in run(collect(plugin.cancel_rewind(FakeEvent("取消回退"))))[0][1]
-    plugin.config["rewind"]["enable"] = False
-    assert run(collect(plugin.rewind_cmd(FakeEvent("回退")))) == []
-    assert run(collect(plugin.cancel_rewind(FakeEvent("取消回退")))) == []
 
 
 def test_rewind_without_conversation(plugin):
@@ -634,17 +631,16 @@ def test_registered_commands(main_module):
         "大模型": admin, "删除对话": PermissionType.SHARED_GROUP_ADMIN}
 
 
-def test_disabled_groups_disable_handlers(plugin, main_module):
+def test_status_switch_disables_handler(plugin, main_module):
     from astrbot.core.star.star_handler import star_handlers_registry
 
     handlers = {h.handler_name: h for h in star_handlers_registry.get_handlers_by_module_name(main_module.__name__)}
-    assert set(main_module.HANDLER_FEATURES) <= set(handlers)
-    assert set(main_module.HANDLER_FEATURES.values()) == set(SCHEMA)
-    plugin.config["compact"]["enable"] = False
     try:
         run(plugin.initialize())
-        assert not handlers["compact_cmd"].enabled and not handlers["context_cmd"].enabled
-        assert handlers["rewind_cmd"].enabled and handlers["status_cmd"].enabled
+        assert all(h.enabled for h in handlers.values())
+        plugin.config["status"]["enable"] = False
+        run(plugin.initialize())
+        assert [name for name, h in handlers.items() if not h.enabled] == ["status_cmd"]
     finally:
         for handler in handlers.values():
             handler.enabled = True

@@ -19,12 +19,6 @@ from .core import compact, conversation, persona, rewind, status
 from .core.common import PLUGIN_NAME, SKIP_SHIKI, TempFiles, command_rest, section
 from .core.llm_switch import LLMSwitch
 
-# 处理函数 -> 所属功能。功能关闭时把这些指令设为禁用，不再被匹配，也不会出现在指令列表里
-HANDLER_FEATURES = {
-    "rewind_cmd": "rewind", "cancel_rewind": "rewind",
-    "context_cmd": "compact", "compact_cmd": "compact",
-    "status_cmd": "status",
-}
 # 渲染服务打开页面的时限（毫秒），以及单次渲染请求的总时限（秒）
 RENDER_PAGE_TIMEOUT_MS = 20000
 RENDER_TIMEOUT = 90
@@ -41,18 +35,19 @@ class ChatManagerPlugin(Star):
         self.llm_switch = LLMSwitch()
 
     async def initialize(self):
-        """只改内存里的指令启用状态，不写数据库；修改配置后插件重载时重新生效。"""
+        """状态图关闭时禁用指令，不再被匹配，也不会出现在指令列表里；只改内存，不写数据库。"""
         from astrbot.core.star.star_handler import star_handlers_registry
 
+        if self._status_on():
+            return
         for handler in star_handlers_registry.get_handlers_by_module_name(type(self).__module__):
-            feature = HANDLER_FEATURES.get(handler.handler_name)
-            if feature and not self._on(feature):
+            if handler.handler_name == "status_cmd":
                 handler.enabled = False
 
     # ------------------------------------------------------------ 公共
 
-    def _on(self, feature: str) -> bool:
-        return bool(section(self.config, feature).get("enable", True))
+    def _status_on(self) -> bool:
+        return bool(section(self.config, "status").get("enable", True))
 
     def _conversations(self):
         return self.context.conversation_manager
@@ -96,8 +91,7 @@ class ChatManagerPlugin(Star):
     @filter.on_agent_done(priority=1000)
     async def on_agent_done(self, event: AstrMessageEvent, run_context, response):
         """记住这一轮的人格和工具，压缩后实测上下文时要用。"""
-        if self._on("compact"):
-            self.prompts.remember(run_context)
+        self.prompts.remember(run_context)
 
     # ------------------------------------------------------------ 对话
 
@@ -138,8 +132,6 @@ class ChatManagerPlugin(Star):
     @filter.command("回退")
     async def rewind_cmd(self, event: AstrMessageEvent):
         """回退最近几轮对话：/回退 [轮数]"""
-        if not self._on("rewind"):
-            return
         rounds = rewind.parse_rounds(command_rest(event))
         if rounds is None:
             text = rewind.USAGE
@@ -150,8 +142,6 @@ class ChatManagerPlugin(Star):
     @filter.command("取消回退")
     async def cancel_rewind(self, event: AstrMessageEvent):
         """恢复刚才回退掉的对话"""
-        if not self._on("rewind"):
-            return
         yield event.plain_result(await self.rewinder.restore(self._conversations(), event.unified_msg_origin))
 
     # ------------------------------------------------------------ 上下文查看与压缩
@@ -159,8 +149,6 @@ class ChatManagerPlugin(Star):
     @filter.command("上下文", alias={"context"})
     async def context_cmd(self, event: AstrMessageEvent):
         """查看当前上下文有多长，包含人格、工具说明和历史"""
-        if not self._on("compact"):
-            return
         try:
             text = await compact.describe(self.context, self._conversations(), event.unified_msg_origin)
         except Exception as exc:
@@ -171,8 +159,6 @@ class ChatManagerPlugin(Star):
     @filter.command("压缩", alias={"compact"})
     async def compact_cmd(self, event: AstrMessageEvent):
         """压缩当前对话的上下文：把较早的内容总结成摘要"""
-        if not self._on("compact"):
-            return
         umo = event.unified_msg_origin
         try:
             done, text = await compact.compact(self.context, self._conversations(), umo, self.prompts)
@@ -221,7 +207,7 @@ class ChatManagerPlugin(Star):
     @filter.command("系统状态", alias={"status"})
     async def status_cmd(self, event: AstrMessageEvent):
         """查看系统运行状态图：CPU、内存、磁盘、网络、插件数量与运行时长"""
-        if not self._on("status"):
+        if not self._status_on():
             return
         stars = self.context.get_all_stars()
         try:
