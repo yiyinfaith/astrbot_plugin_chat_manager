@@ -1,0 +1,32 @@
+name: astrbot_plugin_chat_manager
+display_name: 对话管理
+desc: 查看、切换、重命名和删除对话，回退最近几轮对话，查看和压缩上下文，切换人格，开关大模型聊天，并用图片展示服务器运行状态。
+short_desc: 对话列表与切换、对话回退、上下文压缩、人格切换和系统状态图。
+version: v1.0.0
+author: "一吟Faith"
+logo: logo.png
+category: utility
+repo: https://github.com/yiyinfaith/astrbot_plugin_chat_manager
+astrbot_version: ">=4.30.0,<5"
+support_platforms:
+  - aiocqhttp
+  - telegram
+  - discord
+  - qq_official
+  - qq_official_webhook
+  - lark
+  - slack
+  - kook
+  - mattermost
+  - satori
+  - line
+  - dingtalk
+  - wecom
+  - wecom_ai_bot
+  - weixin_official_account
+  - weixin_oc
+  - misskey
+  - matrix
+  - vocechat
+help: |
+  发送「/对话列表」查看对话，用「/切换对话 序号」切换；其余指令见 README.md。
