@@ -1,7 +1,7 @@
 name: astrbot_plugin_chat_manager
 display_name: 对话管理
-desc: 查看、切换、重命名和删除对话，回退最近几轮对话，查看对话状态，压缩上下文，切换人格，开关大模型聊天，并用图片展示服务器运行状态。
-short_desc: 对话列表与切换、对话回退、上下文压缩、人格切换和系统状态图。
+desc: 查看、切换、重命名和删除对话，回退最近几轮对话，查看对话状态，压缩上下文，切换人格，开关大模型聊天。
+short_desc: 对话列表与切换、对话回退、上下文压缩和人格切换。
 version: v1.0.0
 author: "一吟Faith"
 logo: logo.png

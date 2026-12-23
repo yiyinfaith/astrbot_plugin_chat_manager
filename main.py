@@ -1,35 +1,24 @@
-"""对话管理：查看、切换、删除对话，回退和压缩上下文，切换人格，查看系统状态。
+"""对话管理：查看、切换、删除对话，回退和压缩上下文，切换人格。
 
 AstrBot 按处理函数所在模块绑定插件，所以带装饰器的函数都留在本文件，具体实现放在 core/ 下。
 """
 
 from __future__ import annotations
 
-import asyncio
-from functools import partial
-from pathlib import Path
-
-from astrbot.api import AstrBotConfig, logger
+from astrbot.api import logger
 from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.provider import ProviderRequest
-from astrbot.api.star import Context, Star, StarTools
+from astrbot.api.star import Context, Star
 from astrbot.core.star.filter.command import GreedyStr
 
-from .core import compact, conversation, persona, rewind, state, status
-from .core.common import PLUGIN_NAME, SKIP_SHIKI, TempFiles, command_rest, section
+from .core import compact, conversation, persona, rewind, state
+from .core.common import command_rest
 from .core.llm_switch import LLMSwitch
-
-# 渲染服务打开页面的时限（毫秒），以及单次渲染请求的总时限（秒）
-RENDER_PAGE_TIMEOUT_MS = 20000
-RENDER_TIMEOUT = 90
 
 
 class ChatManagerPlugin(Star):
-    def __init__(self, context: Context, config: AstrBotConfig):
+    def __init__(self, context: Context):
         super().__init__(context)
-        self.config = config
-        self.data_dir = Path(StarTools.get_data_dir(PLUGIN_NAME))
-        self.temp = TempFiles(self.data_dir / "tmp", max_age=3600)
         self.rewinder = rewind.Rewinder()
         self.prompts = compact.PromptCache()
         self.llm_switch = LLMSwitch()
@@ -43,27 +32,6 @@ class ChatManagerPlugin(Star):
     def _text(event: AstrMessageEvent, text: str):
         """列表类回复固定发文字，不转成图片，方便复制。"""
         return event.plain_result(text).use_t2i(False)
-
-    async def _render_html(self, tmpl: str, data: dict, *, options: dict, umo: str) -> str:
-        """用 AstrBot 的渲染服务把 HTML 模板转成图片，返回插件临时目录里的图片路径。
-
-        渲染服务的 Jinja2 不自动转义，所以在这里统一开启。
-        """
-        tmpl = f"{{% autoescape true %}}{tmpl}{SKIP_SHIKI}{{% endautoescape %}}"
-        options = {"timeout": RENDER_PAGE_TIMEOUT_MS, **options}
-        error = ""
-        for _ in range(2):
-            result = await asyncio.wait_for(
-                self.html_render(tmpl, data, return_url=False, options=options, umo=umo), RENDER_TIMEOUT
-            )
-            # 服务端出错时，AstrBot 会把错误内容也存成图片文件，要看文件头才知道成没成功
-            source = Path(result)
-            content = await asyncio.to_thread(source.read_bytes)
-            source.unlink(missing_ok=True)
-            if content.startswith((b"\x89PNG", b"\xff\xd8")):
-                return self.temp.write(content, ".png" if content.startswith(b"\x89PNG") else ".jpg")
-            error = content[:200].decode("utf-8", errors="replace")
-        raise RuntimeError(f"渲染服务没有返回图片: {error}")
 
     # ------------------------------------------------------------ 钩子
 
@@ -107,15 +75,14 @@ class ChatManagerPlugin(Star):
         """重命名当前对话：/重命名对话 <新名称>"""
         yield event.plain_result(await conversation.rename(self.context, event, name))
 
-    @filter.permission_type(filter.PermissionType.SHARED_GROUP_ADMIN)
     @filter.command("删除对话", alias={"del"})
     async def delete_cmd(self, event: AstrMessageEvent):
-        """删除当前对话；群聊没开会话隔离时仅管理员可用"""
+        """删除当前对话"""
         yield event.plain_result(await conversation.delete(self.context, event))
 
-    @filter.command("历史记录", alias={"history"})
+    @filter.command("历史对话", alias={"history"})
     async def history_cmd(self, event: AstrMessageEvent, page: int = 1):
-        """查看当前对话的历史记录：/历史记录 [页码]"""
+        """查看当前对话的历史记录：/历史对话 [页码]"""
         yield self._text(event, await conversation.history(self.context, event, page))
 
     # ------------------------------------------------------------ 对话回退
@@ -151,7 +118,7 @@ class ChatManagerPlugin(Star):
             text = "压缩失败，请稍后再试 ❌"
         yield event.plain_result(text)
 
-    # ------------------------------------------------------------ 人格与大模型
+    # ------------------------------------------------------------ 人格与模型开关
 
     @filter.permission_type(filter.PermissionType.ADMIN)
     @filter.command("人格", alias={"persona"})
@@ -178,28 +145,7 @@ class ChatManagerPlugin(Star):
         yield event.plain_result(await persona.unset(self.context, event))
 
     @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("大模型", alias={"llm"})
+    @filter.command("模型开关", alias={"llm"})
     async def llm_cmd(self, event: AstrMessageEvent, mode: GreedyStr):
-        """开启或关闭当前会话的大模型聊天：/大模型 [默认]"""
+        """开启或关闭当前会话的大模型聊天：/模型开关 [默认]"""
         yield event.plain_result(await self.llm_switch.toggle(self.context, event.unified_msg_origin, mode))
-
-    # ------------------------------------------------------------ 系统状态
-
-    @filter.command("系统状态", alias={"status"})
-    async def status_cmd(self, event: AstrMessageEvent):
-        """查看系统运行状态图：CPU、内存、磁盘、网络、插件数量与运行时长"""
-        stars = self.context.get_all_stars()
-        try:
-            path = await status.render_status_image(
-                partial(self._render_html, umo=event.unified_msg_origin),
-                section(self.config, "status"),
-                platform_name=event.get_platform_name(),
-                avatar_url=status.resolve_avatar_url(event),
-                plugins=(len(stars), sum(1 for star in stars if star.activated)),
-                data_dir=self.data_dir,
-            )
-        except Exception as exc:
-            logger.error(f"[系统状态] 生成状态图片失败: {exc}")
-            yield event.plain_result("生成状态图片失败，请检查配置或运行环境。")
-            return
-        yield event.image_result(path)

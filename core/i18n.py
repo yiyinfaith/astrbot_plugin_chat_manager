@@ -5,14 +5,14 @@ from __future__ import annotations
 MESSAGES: dict[str, dict[str, str]] = {
     "zh-CN": {
         "none_value": "无",
-        "llm.usage": "用法：/大模型 切换当前会话的大模型聊天；/大模型 默认 跟随配置文件",
+        "llm.usage": "用法：/模型开关 切换当前会话的大模型聊天；/模型开关 默认 跟随配置文件",
         "llm.inherit_done": "已恢复默认，大模型聊天跟随配置文件的设置。",
         "llm.on": "已为当前会话开启大模型聊天。",
         "llm.off": "已为当前会话关闭大模型聊天。",
         "conv.history_header": "当前对话的历史记录：",
         "conv.no_history": "无历史记录",
         "conv.page": "第 {page} 页 | 共 {total} 页",
-        "conv.history_tip": "*输入 /历史记录 2 跳转到第 2 页",
+        "conv.history_tip": "*输入 /历史对话 2 跳转到第 2 页",
         "conv.list_unsupported": "使用 {runners} 时不支持对话列表。",
         "conv.list_header": "对话列表：\n---\n",
         "conv.new_title": "新对话",

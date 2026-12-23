@@ -9,20 +9,12 @@ import pytest
 import yaml
 
 PLUGIN_DIR = Path(__file__).resolve().parent.parent
-SCHEMA = json.loads((PLUGIN_DIR / "_conf_schema.json").read_text(encoding="utf-8"))
 COMMANDS = {
-    "对话列表": "ls", "切换对话": "switch", "重命名对话": "rename", "删除对话": "del", "历史记录": "history",
+    "对话列表": "ls", "切换对话": "switch", "重命名对话": "rename", "删除对话": "del", "历史对话": "history",
     "回退": None, "取消回退": None, "对话状态": "context", "压缩": "compact",
     "人格": "persona", "人格列表": "personas", "查看人格": "personaview", "取消人格": "personaunset",
-    "大模型": "llm", "系统状态": "status",
+    "模型开关": "llm",
 }
-
-
-def schema_defaults(schema=SCHEMA):
-    return {
-        key: schema_defaults(item.get("items", {})) if item.get("type") == "object" else item.get("default")
-        for key, item in schema.items()
-    }
 
 
 class FakeContext:
@@ -83,16 +75,8 @@ def main_module():
 
 
 @pytest.fixture
-def plugin(main_module, tmp_path, monkeypatch):
-    monkeypatch.setattr(main_module.StarTools, "get_data_dir", staticmethod(lambda name=None: tmp_path))
-    return main_module.ChatManagerPlugin(FakeContext(), FakeConfig(schema_defaults()))
-
-
-class FakeConfig(dict):
-    saved = 0
-
-    def save_config(self):
-        FakeConfig.saved += 1
+def plugin(main_module):
+    return main_module.ChatManagerPlugin(FakeContext())
 
 
 class FakeConversation:
@@ -179,32 +163,6 @@ def _conversation(plugin, history):
     return current
 
 
-def _fake_service(plugin, monkeypatch, tmp_path, replies):
-    """模拟 AstrBot 的 html_render：把服务返回的内容原样存成 .jpg，出错时也一样。"""
-    calls = []
-
-    async def html_render(tmpl, data, return_url=True, options=None, umo=None):
-        calls.append(dict(tmpl=tmpl, data=data, return_url=return_url, options=options, umo=umo))
-        if return_url:
-            return "http://render.invalid/1"
-        path = tmp_path / f"io_temp_img_{len(calls)}.jpg"
-        path.write_bytes(replies.pop(0))
-        calls[-1]["path"] = path
-        return str(path)
-
-    monkeypatch.setattr(plugin, "html_render", html_render)
-    return calls
-
-
-def test_render_html_rejects_error_body_saved_as_image(plugin, monkeypatch, tmp_path):
-    calls = _fake_service(plugin, monkeypatch, tmp_path, [b"Internal Server Error", b"\xff\xd8jpeg"])
-    assert run(plugin._render_html("x", {}, options={}, umo="u")).endswith(".jpg") and len(calls) == 2
-    calls = _fake_service(plugin, monkeypatch, tmp_path, [b"Internal Server Error"] * 2)
-    with pytest.raises(RuntimeError, match="Internal Server Error"):
-        run(plugin._render_html("x", {}, options={}, umo="u"))
-    assert not any(c["path"].exists() for c in calls)
-
-
 def test_rewind_and_cancel(plugin):
     history = [
         {"role": "user", "content": "问题1"}, {"role": "assistant", "content": "回复1"},
@@ -274,32 +232,7 @@ def test_rewind_without_conversation(plugin):
     assert "当前没有对话" in run(collect(plugin.rewind_cmd(FakeEvent("回退"))))[0][1]
 
 
-def test_status_cmd(plugin, main_module, monkeypatch):
-    seen = {}
-
-    async def fake_render(render_html, cfg, *, platform_name, avatar_url, plugins, data_dir=None):
-        seen.update(
-            platform_name=platform_name,
-            avatar_url=avatar_url,
-            plugins=plugins,
-            umo=render_html.keywords["umo"],
-            data_dir=data_dir,
-        )
-        return plugin.temp.write(b"\x89PNGfake", ".png")
-
-    monkeypatch.setattr(main_module.status, "render_status_image", fake_render)
-    plugin.context.get_all_stars = lambda: [SimpleNamespace(activated=on) for on in (True, False, True)]
-
-    ev_qq = FakeEvent("status", sender="123456", platform="aiocqhttp")
-    out = run(collect(plugin.status_cmd(ev_qq)))
-    assert out[0][0] == "image" and Path(out[0][1]).exists()
-    assert seen["umo"] == ev_qq.unified_msg_origin
-    assert seen["plugins"] == (3, 2) and "dst_uin=123456" in seen["avatar_url"]
-
-    ev_web = FakeEvent("status", sender="alice", platform="webchat")
-    run(collect(plugin.status_cmd(ev_web)))
-    assert seen["avatar_url"] == main_module.status.FALLBACK_AVATAR
-
+# ---------------------------------------------------------------- 压缩与对话状态
 
 COMPACT_UMO = "aiocqhttp:GroupMessage:1"
 
@@ -645,7 +578,7 @@ def test_registered_commands(main_module):
     admin = PermissionType.ADMIN
     assert permissions == {
         "人格": admin, "人格列表": admin, "查看人格": admin, "取消人格": admin,
-        "大模型": admin, "删除对话": PermissionType.SHARED_GROUP_ADMIN}
+        "模型开关": admin}
 
 
 def test_metadata_and_docs(main_module):
@@ -654,8 +587,6 @@ def test_metadata_and_docs(main_module):
     readme = (PLUGIN_DIR / "README.md").read_text(encoding="utf-8")
     for name, alias in COMMANDS.items():
         assert f"`/{name}" in readme and (not alias or f"`/{alias}`" in readme), name
-    for key in SCHEMA["status"]["items"]:
-        assert f"status.{key}" in readme or key in {f"dashboardTextColor{i}" for i in (2, 3, 4)}, key
 
 
 def test_translations_match():
