@@ -3,12 +3,6 @@
     "description": "系统状态",
     "type": "object",
     "items": {
-      "enable": {
-        "description": "启用",
-        "type": "bool",
-        "default": true,
-        "hint": "`/系统状态`，渲染 CPU、内存、磁盘、网络与运行状态图片"
-      },
       "is_use_default": {
         "description": "使用默认背景图",
         "type": "bool",

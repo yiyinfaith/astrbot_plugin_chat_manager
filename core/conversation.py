@@ -1,12 +1,10 @@
-"""对话的查看、切换、重命名、删除，以及为其他群新建对话。每个函数返回要回复的文字。"""
+"""对话的查看、切换、重命名和删除。每个函数返回要回复的文字。"""
 
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Any
 
-from astrbot.core.platform.astr_message_event import MessageSession
-from astrbot.core.platform.message_type import MessageType
 from astrbot.core.utils.active_event_registry import active_event_registry
 
 from .i18n import translate
@@ -105,29 +103,6 @@ async def conversation_list(context: Any, event: Any, page: int = 1) -> str:
     if total > 1:
         parts.append("\n" + translate("conv.list_tip", locale))
     return "".join(parts)
-
-
-async def new_group_conversation(context: Any, event: Any, group_id: str) -> str:
-    locale = await context.get_locale(event.unified_msg_origin)
-    group_id = group_id.strip()
-    if not group_id:
-        return translate("conv.groupnew_usage", locale)
-    umo = str(MessageSession(
-        platform_name=event.get_platform_id(), message_type=MessageType.GROUP_MESSAGE, session_id=group_id))
-    runtime = agent_runtime(context.get_config(umo=umo))
-    active_event_registry.stop_all(umo, exclude=event)
-
-    manager = context.conversation_manager
-    old_cid = await manager.get_curr_conversation_id(umo)
-    old = await manager.get_conversation(umo, old_cid) if old_cid else None
-    cid = await manager.new_conversation(umo, event.get_platform_id(), persona_id=old.persona_id if old else None)
-    cleaned = await clear_runner_state(context, umo, runtime)
-    if umo == event.unified_msg_origin:
-        _clean_group_context(event)
-    text = translate(
-        "conv.groupnew_done", locale, session=umo, title=translate("conv.new_title", locale),
-        cid=cid[:4] if cleaned else cid)
-    return text if cleaned else text + "\n" + translate("conv.groupnew_cleanup_incomplete", locale)
 
 
 async def switch(context: Any, event: Any, index: Any = None) -> str:

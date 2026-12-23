@@ -34,20 +34,7 @@ class ChatManagerPlugin(Star):
         self.prompts = compact.PromptCache()
         self.llm_switch = LLMSwitch()
 
-    async def initialize(self):
-        """状态图关闭时禁用指令，不再被匹配，也不会出现在指令列表里；只改内存，不写数据库。"""
-        from astrbot.core.star.star_handler import star_handlers_registry
-
-        if self._status_on():
-            return
-        for handler in star_handlers_registry.get_handlers_by_module_name(type(self).__module__):
-            if handler.handler_name == "status_cmd":
-                handler.enabled = False
-
     # ------------------------------------------------------------ 公共
-
-    def _status_on(self) -> bool:
-        return bool(section(self.config, "status").get("enable", True))
 
     def _conversations(self):
         return self.context.conversation_manager
@@ -120,12 +107,6 @@ class ChatManagerPlugin(Star):
     async def history_cmd(self, event: AstrMessageEvent, page: int = 1):
         """查看当前对话的历史记录：/历史记录 [页码]"""
         yield self._text(event, await conversation.history(self.context, event, page))
-
-    @filter.permission_type(filter.PermissionType.ADMIN)
-    @filter.command("新建群对话", alias={"groupnew"})
-    async def group_new_cmd(self, event: AstrMessageEvent, group_id: str = ""):
-        """为指定的群新建并切换到新对话：/新建群对话 <群号>"""
-        yield event.plain_result(await conversation.new_group_conversation(self.context, event, str(group_id)))
 
     # ------------------------------------------------------------ 对话回退
 
@@ -207,8 +188,6 @@ class ChatManagerPlugin(Star):
     @filter.command("系统状态", alias={"status"})
     async def status_cmd(self, event: AstrMessageEvent):
         """查看系统运行状态图：CPU、内存、磁盘、网络、插件数量与运行时长"""
-        if not self._status_on():
-            return
         stars = self.context.get_all_stars()
         try:
             path = await status.render_status_image(

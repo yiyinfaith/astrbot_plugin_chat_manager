@@ -12,7 +12,7 @@ PLUGIN_DIR = Path(__file__).resolve().parent.parent
 SCHEMA = json.loads((PLUGIN_DIR / "_conf_schema.json").read_text(encoding="utf-8"))
 COMMANDS = {
     "对话列表": "ls", "切换对话": "switch", "重命名对话": "rename", "删除对话": "del", "历史记录": "history",
-    "新建群对话": "groupnew", "回退": None, "取消回退": None, "上下文": "context", "压缩": "compact",
+    "回退": None, "取消回退": None, "上下文": "context", "压缩": "compact",
     "人格": "persona", "人格列表": "personas", "查看人格": "personaview", "取消人格": "personaunset",
     "大模型": "llm", "系统状态": "status",
 }
@@ -274,7 +274,7 @@ def test_rewind_without_conversation(plugin):
     assert "当前没有对话" in run(collect(plugin.rewind_cmd(FakeEvent("回退"))))[0][1]
 
 
-def test_status_cmd_and_switch(plugin, main_module, monkeypatch):
+def test_status_cmd(plugin, main_module, monkeypatch):
     seen = {}
 
     async def fake_render(render_html, cfg, *, platform_name, avatar_url, plugins, data_dir=None):
@@ -299,9 +299,6 @@ def test_status_cmd_and_switch(plugin, main_module, monkeypatch):
     ev_web = FakeEvent("status", sender="alice", platform="webchat")
     run(collect(plugin.status_cmd(ev_web)))
     assert seen["avatar_url"] == main_module.status.FALLBACK_AVATAR
-
-    plugin.config["status"]["enable"] = False
-    assert run(collect(plugin.status_cmd(ev_qq))) == []
 
 
 COMPACT_UMO = "aiocqhttp:GroupMessage:1"
@@ -627,23 +624,8 @@ def test_registered_commands(main_module):
     permissions = {commands[k].command_name: f.permission_type for k, f in _filters(main_module, PermissionTypeFilter).items()}
     admin = PermissionType.ADMIN
     assert permissions == {
-        "新建群对话": admin, "人格": admin, "人格列表": admin, "查看人格": admin, "取消人格": admin,
+        "人格": admin, "人格列表": admin, "查看人格": admin, "取消人格": admin,
         "大模型": admin, "删除对话": PermissionType.SHARED_GROUP_ADMIN}
-
-
-def test_status_switch_disables_handler(plugin, main_module):
-    from astrbot.core.star.star_handler import star_handlers_registry
-
-    handlers = {h.handler_name: h for h in star_handlers_registry.get_handlers_by_module_name(main_module.__name__)}
-    try:
-        run(plugin.initialize())
-        assert all(h.enabled for h in handlers.values())
-        plugin.config["status"]["enable"] = False
-        run(plugin.initialize())
-        assert [name for name, h in handlers.items() if not h.enabled] == ["status_cmd"]
-    finally:
-        for handler in handlers.values():
-            handler.enabled = True
 
 
 def test_metadata_and_docs(main_module):
@@ -833,21 +815,6 @@ def test_history_shows_clean_text_newest_first(real):
     assert "共 2 页" in first and "问0" in second and "第 2 页" in second
     for hidden in ("system_reminder", "工具结果", "tool_calls", "[{"):
         assert hidden not in first + second
-
-
-def test_new_group_conversation(real):
-    p = real.plugin
-
-    async def go():
-        await real.db.initialize()
-        assert "用法" in (await ask(p.group_new_cmd))[0]
-        text, event = await ask(p.group_new_cmd, "42")
-        cid = await real.mgr.get_curr_conversation_id("aiocqhttp:GroupMessage:42")
-        assert cid and cid[:4] in text and "aiocqhttp:GroupMessage:42" in text and not event.extras
-        _, event = await ask(p.group_new_cmd, 1)
-        assert event.extras["_clean_group_context_session"] is True
-
-    run(go())
 
 
 def test_third_party_runner(real, monkeypatch):
