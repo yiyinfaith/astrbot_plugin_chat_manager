@@ -578,7 +578,7 @@ def test_registered_commands(main_module):
     admin = PermissionType.ADMIN
     assert permissions == {
         "人格": admin, "人格列表": admin, "查看人格": admin, "取消人格": admin,
-        "模型开关": admin}
+        "模型开关": admin, "删除对话": PermissionType.SHARED_GROUP_ADMIN}
 
 
 def test_metadata_and_docs(main_module):
@@ -749,6 +749,8 @@ def test_state_follows_session_settings(real):
         assert "  人格: 猫 娘\n  上次更新" in (await ask(p.list_cmd))[0]
         private = FakeEvent(group_id="", platform="aiocqhttp")
         assert "会话隔离: 私聊" in (await collect(p.state_cmd(private)))[0][1]
+        private = FakeEvent(group_id="", platform="aiocqhttp")
+        assert "粒度: 私聊" in (await collect(p.list_cmd(private)))[0][1]
         real.context.config = {"agent": {"runtime": "dify", "config": {}}}
         text, _ = await ask(p.state_cmd)
         assert "第三方 Agent" in text and "对话: " not in text and "人格: " in text
@@ -881,5 +883,40 @@ def test_llm_switch(real):
         assert "用法" in await say("乱写") and real.overrides[UMO] == {}
         await asyncio.gather(say(), say())
         assert real.overrides[UMO] == {key: True}
+
+    run(go())
+
+
+def test_persona_in_missing_folder_is_listed(real):
+    async def go():
+        await real.db.initialize()
+        real.context.persona_manager.personas.append(SimpleNamespace(persona_id="孤儿", folder_id="gone", prompt="x"))
+        text, _ = await ask(real.plugin.persona_list_cmd)
+        assert text.count("👤 孤儿") == 1 and text.count("👤 猫 娘") == 1 and "3" in text
+
+    run(go())
+
+
+@pytest.mark.parametrize("broken", ["{坏的", '{"a": 1}'])
+def test_corrupted_history_is_reported(real, monkeypatch, broken):
+    async def no_provider(umo=None):
+        return None
+
+    async def go():
+        await real.db.initialize()
+        real.context.get_db = lambda: real.db
+        real.context.get_using_provider_async = no_provider
+        cid = await real.mgr.new_conversation(UMO, title="坏对话")
+        fetch = real.mgr.get_conversation
+
+        async def corrupted(*args, **kwargs):
+            conversation = await fetch(*args, **kwargs)
+            conversation.history = broken
+            return conversation
+
+        monkeypatch.setattr(real.mgr, "get_conversation", corrupted)
+        assert cid and "格式异常" in (await ask(real.plugin.history_cmd))[0]
+        text, _ = await ask(real.plugin.state_cmd)
+        assert "对话: 坏对话(" in text and "共 ? 轮" in text and "人格: default" in text
 
     run(go())

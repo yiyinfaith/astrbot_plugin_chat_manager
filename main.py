@@ -75,6 +75,7 @@ class ChatManagerPlugin(Star):
         """重命名当前对话：/重命名对话 <新名称>"""
         yield event.plain_result(await conversation.rename(self.context, event, name))
 
+    @filter.permission_type(filter.PermissionType.SHARED_GROUP_ADMIN)
     @filter.command("删除对话", alias={"del"})
     async def delete_cmd(self, event: AstrMessageEvent):
         """删除当前对话"""

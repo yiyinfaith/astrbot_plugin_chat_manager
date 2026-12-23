@@ -48,7 +48,7 @@ def _compression_line(agent_config: dict, limit: int, tokens: int | None, locale
     return text + translate("state.compress_left", locale, left=threshold - tokens)
 
 
-async def _context_lines(context: Any, umo: str, conversation: Any, rounds: int, provider: Any, locale: str) -> list[str]:
+async def _context_lines(context: Any, umo: str, conversation: Any, rounds: int | str, provider: Any, locale: str) -> list[str]:
     """上下文长度、自动压缩和累计用量。长度取模型接口最近一次实际收到的全部输入，不是历次请求的累计。"""
     agent_config = (context.get_config(umo=umo).get("agent") or {}).get("config") or {}
     last, tokens = await actual_input(context, conversation.cid, conversation.token_usage or 0)
@@ -85,7 +85,10 @@ async def describe(context: Any, conv_mgr: Any, event: Any) -> str:
         cid = await conv_mgr.get_curr_conversation_id(umo)
         conversation = await conv_mgr.get_conversation(umo, cid) if cid else None
         if conversation:
-            rounds = count_rounds(load_history(conversation.history))
+            try:
+                rounds = count_rounds(load_history(conversation.history))
+            except (ValueError, TypeError):
+                rounds = "?"  # 历史记录损坏，其余信息照常显示
             title = conversation.title or translate("conv.new_title", locale)
             lines += [
                 translate("state.title", locale, title=title, cid=cid[:4]),

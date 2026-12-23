@@ -53,7 +53,10 @@ async def history(context: Any, event: Any, page: int = 1) -> str:
     if not cid:
         return translate("conv.no_history", locale)
     conversation = await manager.get_conversation(umo, cid)
-    lines = _history_lines(load_history(conversation.history)) if conversation else []
+    try:
+        lines = _history_lines(load_history(conversation.history)) if conversation else []
+    except (ValueError, TypeError):
+        return translate("conv.history_broken", locale)
     if not lines:
         return translate("conv.no_history", locale)
     total = (len(lines) + PAGE_SIZE - 1) // PAGE_SIZE
@@ -99,7 +102,10 @@ async def conversation_list(context: Any, event: Any, page: int = 1) -> str:
     else:
         parts.append(translate("conv.current_none", locale))
     parts.append(translate("conv.current_persona", locale, name=persona))
-    scope = "conv.isolation_personal" if is_isolated(context, event) else "conv.isolation_group"
+    if not event.get_group_id():
+        scope = "conv.isolation_private"
+    else:
+        scope = "conv.isolation_personal" if is_isolated(context, event) else "conv.isolation_group"
     parts.append(translate(scope, locale))
     if total:
         parts.append("\n" + translate("conv.page", locale, page=page, total=total))

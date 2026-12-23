@@ -55,12 +55,20 @@ def _folder_lines(folders: list[dict], personas: list[Any], depth: int = 0) -> l
     return lines
 
 
+def _folder_ids(folders: list[dict]) -> set[str]:
+    return {folder["folder_id"] for folder in folders}.union(
+        *(_folder_ids(folder.get("children") or []) for folder in folders))
+
+
 async def persona_list(context: Any, event: Any) -> str:
     locale = await context.get_locale(event.unified_msg_origin)
     manager = context.persona_manager
     personas = list(manager.personas)
-    lines = _folder_lines(await manager.get_folder_tree(), personas)
-    root = [f"👤 {item.persona_id}" for item in personas if item.folder_id is None]
+    folders = await manager.get_folder_tree()
+    lines = _folder_lines(folders, personas)
+    known = _folder_ids(folders)
+    # 文件夹已不存在的人格也列在最外层，免得漏掉
+    root = [f"👤 {item.persona_id}" for item in personas if item.folder_id not in known]
     if lines and root:
         lines.append("")
     return "\n".join([
