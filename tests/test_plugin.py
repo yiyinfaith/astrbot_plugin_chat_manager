@@ -505,8 +505,11 @@ def test_prompt_cache_is_bounded(main_module):
 
 
 def test_state_context_and_usage(main_module, plugin, tmp_path, monkeypatch):
+    from astrbot.core.config.agent_runner import resolve_context_compression_config
     from astrbot.core.utils.llm_metadata import LLM_METADATAS
 
+    # 较新的 AstrBot 没有「丢弃旧对话」的选项，只会自动压缩
+    can_truncate = "context_limit_reached_strategy" in resolve_context_compression_config({})
     env = _compact_env(main_module, plugin, tmp_path, monkeypatch)
     env.chat.provider_config["max_context_tokens"] = 100000
 
@@ -530,7 +533,8 @@ def test_state_context_and_usage(main_module, plugin, tmp_path, monkeypatch):
         first = await ask()
         compression["overflow_strategy"] = "truncate_by_turns"
         env.chat.provider_config["max_context_tokens"] = 25000
-        assert "自动截断: 超过 20,500 时丢弃最早的对话，下次对话时执行" in await ask()
+        expected = "自动截断: 超过 20,500 时丢弃最早的对话" if can_truncate else "自动压缩: 超过 20,500 时触发"
+        assert f"{expected}，下次对话时执行" in await ask()
         compression["overflow_strategy"] = "llm_compress"
         env.chat.provider_config["max_context_tokens"] = 100000
         env.remember()

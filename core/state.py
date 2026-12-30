@@ -38,7 +38,9 @@ def _compression_line(agent_config: dict, limit: int, tokens: int | None, locale
 
     ratio = inspect.signature(LLMSummaryCompressor).parameters["compression_threshold"].default
     threshold = int(limit * ratio)
-    strategy = resolve_context_compression_config(agent_config.get("compression") or {})["context_limit_reached_strategy"]
+    settings = resolve_context_compression_config(agent_config.get("compression") or {})
+    # 较新的 AstrBot 去掉了「丢弃旧对话」的选项，只会自动压缩，也就没有这一项设置
+    strategy = settings.get("context_limit_reached_strategy", "llm_compress")
     text = translate(
         "state.compress" if strategy == "llm_compress" else "state.truncate", locale, threshold=threshold)
     if not tokens:
