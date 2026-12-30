@@ -6,7 +6,7 @@ from typing import Any
 
 from astrbot.core.session_overrides import get_overrides, update_overrides
 
-from .common import command_prefix
+from .common import command_prefix, reset_commands
 from .i18n import translate
 from .runner import agent_runtime, profile_config
 
@@ -122,4 +122,7 @@ async def persona(context: Any, event: Any, name: str) -> str:
     if not context.persona_manager.get_persona_v3_by_id(name):
         return translate("persona.not_found", locale, p=command_prefix(context, umo))
     await _select(context, umo, name)
-    return translate("persona.set_done", locale, p=command_prefix(context, umo))
+    text = translate("persona.set_done", locale)
+    prefix = command_prefix(context, umo)
+    commands = translate("or", locale).join(prefix + item for item in reset_commands())
+    return text + translate("persona.reset_tip", locale, commands=commands) if commands else text

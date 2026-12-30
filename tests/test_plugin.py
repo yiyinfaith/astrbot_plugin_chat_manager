@@ -877,7 +877,59 @@ def test_persona(real):
     run(go())
 
 
-def test_replies_use_configured_prefix(real):
+@pytest.fixture
+def builtin():
+    """AstrBot 自带指令的真实登记信息，测完还原。"""
+    import astrbot.builtin_stars.builtin_commands.main  # noqa: F401
+    from astrbot.core.star.filter.command import CommandFilter
+    from astrbot.core.star.star_handler import star_handlers_registry
+
+    saved = []
+
+    def change(name, command=None, alias=(), enabled=True):
+        handler = star_handlers_registry.get_handler_by_full_name(f"astrbot.builtin_stars.builtin_commands.main_{name}")
+        ref = next(item for item in handler.event_filters if isinstance(item, CommandFilter))
+        saved.append((handler, ref, handler.enabled, ref.command_name, ref.alias))
+        handler.enabled = enabled
+        if command:
+            ref.command_name, ref.alias = command, set(alias)
+
+    yield change
+    for handler, ref, enabled, command, alias in reversed(saved):
+        handler.enabled, ref.command_name, ref.alias = enabled, command, alias
+
+
+def test_replies_use_actual_builtin_names(real, builtin):
+    """AstrBot 自带的指令在面板里改名或停用后，提示跟着变。"""
+    p = real.plugin
+
+    async def go():
+        await real.db.initialize()
+
+        async def switched():
+            return (await ask(p.persona_cmd, "猫 娘"))[0]
+
+        assert "发送 /reset 清空" in await switched()
+        assert "/new 新建" in (await ask(p.switch_cmd))[0]
+        builtin("reset", "清空", {"重置", "清空对话", "reset"})
+        builtin("new_conv", "新对话", {"new"})
+        assert "发送 /清空 或 /reset 清空" in await switched()
+        for call in ((p.switch_cmd,), (p.rename_cmd, "x"), (p.delete_cmd,)):
+            assert "/新对话 新建" in (await ask(*call))[0]
+        await real.mgr.new_conversation(UMO)
+        assert "/新对话 新建" in (await ask(p.delete_cmd))[0]
+        real.context.locale = "en-US"
+        assert "Use /清空 or /reset to clear" in await switched()
+        real.context.locale = "zh-CN"
+        builtin("reset", "清空", {"重置"})
+        assert "发送 /清空 清空" in await switched()
+        builtin("reset", enabled=False)
+        assert await switched() == "人格切换成功。"
+
+    run(go())
+
+
+def test_replies_use_configured_prefix(real, builtin):
     """回复里提到的指令跟随 AstrBot 的指令前缀，不写死。"""
     import re
 
@@ -900,8 +952,7 @@ def test_replies_use_configured_prefix(real):
                 real.context.locale = locale
                 texts = await replies()
                 assert not [t for t in texts if re.search(r"/[a-z一-龥]", t) or "{p" in t]
-                assert f"{shown}reset" in texts[0]
-                assert locale == "en-US" or f"发送 {shown}清空 或 {shown}reset 清空当前对话" in texts[0]
+                assert f"{shown}reset" in texts[0] and f"{shown}new" in texts[6]
 
     run(go())
 

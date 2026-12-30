@@ -7,7 +7,7 @@ from typing import Any
 
 from astrbot.core.utils.active_event_registry import active_event_registry
 
-from .common import command_prefix
+from .common import command_prefix, new_command
 from .i18n import translate
 from .persona import current_persona_name
 from .rewind import load_history, plain_text
@@ -119,7 +119,7 @@ async def switch(context: Any, event: Any, index: Any = None) -> str:
     umo = event.unified_msg_origin
     locale = await context.get_locale(umo)
     if index is None:
-        return translate("conv.switch_usage", locale, p=command_prefix(context, event.unified_msg_origin))
+        return translate("conv.switch_usage", locale, p=command_prefix(context, event.unified_msg_origin), new=new_command())
     conversations = await context.conversation_manager.get_conversations(umo)
     if not 1 <= index <= len(conversations):
         return translate("conv.switch_index_error", locale, p=command_prefix(context, event.unified_msg_origin))
@@ -138,7 +138,7 @@ async def rename(context: Any, event: Any, name: str) -> str:
         return translate("conv.rename_usage", locale, p=command_prefix(context, event.unified_msg_origin))
     cid = await context.conversation_manager.get_curr_conversation_id(umo)
     if not cid:
-        return translate("conv.no_active", locale, p=command_prefix(context, event.unified_msg_origin))
+        return translate("conv.no_active", locale, p=command_prefix(context, event.unified_msg_origin), new=new_command())
     await context.conversation_manager.update_conversation(umo, cid, title=name)
     return translate("conv.rename_done", locale)
 
@@ -156,8 +156,8 @@ async def delete(context: Any, event: Any) -> str:
 
     cid = await context.conversation_manager.get_curr_conversation_id(umo)
     if not cid:
-        return translate("conv.no_active", locale, p=command_prefix(context, event.unified_msg_origin))
+        return translate("conv.no_active", locale, p=command_prefix(context, event.unified_msg_origin), new=new_command())
     active_event_registry.stop_all(umo, exclude=event)
     await context.conversation_manager.delete_conversation(umo, cid)
     _clean_group_context(event)
-    return translate("conv.del_done", locale, p=command_prefix(context, event.unified_msg_origin))
+    return translate("conv.del_done", locale, p=command_prefix(context, event.unified_msg_origin), new=new_command())
