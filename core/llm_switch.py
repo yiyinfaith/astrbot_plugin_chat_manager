@@ -7,6 +7,7 @@ from typing import Any
 
 from astrbot.core.session_overrides import get_overrides, update_overrides
 
+from .common import command_prefix
 from .i18n import translate
 from .persona import INHERIT_WORDS
 from .runner import profile_config
@@ -34,7 +35,7 @@ class LLMSwitch:
             await update_overrides(umo, {ENABLE_PATH: None})
             return translate("llm.inherit_done", locale)
         if mode:
-            return translate("llm.usage", locale)
+            return translate("llm.usage", locale, p=command_prefix(context, umo))
         async with self._lock:
             enabled = await is_enabled(context, umo)
             await update_overrides(umo, {ENABLE_PATH: not enabled})

@@ -95,7 +95,7 @@ def test_rewind_handles_conversation_conflict_and_preserves_backup():
     mgr = ConflictMgr()
     rewinder = Rewinder()
     # 回放阶段冲突时返回提示，并自动切回原对话、清理半成品新对话
-    assert asyncio.run(rewinder.rewind(mgr, "qq:Private:1", 1)) == CONFLICT_MESSAGE
+    assert asyncio.run(rewinder.rewind(mgr, "qq:Private:1", 1, "/")) == CONFLICT_MESSAGE
     assert mgr.curr == "c1" and "c2" in mgr.deleted
 
     # 恢复阶段切回原对话冲突时保留备份

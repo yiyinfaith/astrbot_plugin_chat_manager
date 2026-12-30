@@ -7,6 +7,7 @@ from typing import Any
 
 from astrbot.core.utils.active_event_registry import active_event_registry
 
+from .common import command_prefix
 from .i18n import translate
 from .persona import current_persona_name
 from .rewind import load_history, plain_text
@@ -66,7 +67,7 @@ async def history(context: Any, event: Any, page: int = 1) -> str:
         translate("conv.page", locale, page=page, total=total),
     ]
     if total > 1:
-        parts.append(translate("conv.history_tip", locale))
+        parts.append(translate("conv.history_tip", locale, p=command_prefix(context, event.unified_msg_origin)))
     return "\n".join(parts)
 
 
@@ -110,7 +111,7 @@ async def conversation_list(context: Any, event: Any, page: int = 1) -> str:
     if total:
         parts.append("\n" + translate("conv.page", locale, page=page, total=total))
     if total > 1:
-        parts.append("\n" + translate("conv.list_tip", locale))
+        parts.append("\n" + translate("conv.list_tip", locale, p=command_prefix(context, event.unified_msg_origin)))
     return "".join(parts)
 
 
@@ -118,10 +119,10 @@ async def switch(context: Any, event: Any, index: Any = None) -> str:
     umo = event.unified_msg_origin
     locale = await context.get_locale(umo)
     if index is None:
-        return translate("conv.switch_usage", locale)
+        return translate("conv.switch_usage", locale, p=command_prefix(context, event.unified_msg_origin))
     conversations = await context.conversation_manager.get_conversations(umo)
     if not 1 <= index <= len(conversations):
-        return translate("conv.switch_index_error", locale)
+        return translate("conv.switch_index_error", locale, p=command_prefix(context, event.unified_msg_origin))
     target = conversations[index - 1]
     active_event_registry.stop_all(umo, exclude=event)
     await context.conversation_manager.switch_conversation(umo, target.cid)
@@ -134,10 +135,10 @@ async def rename(context: Any, event: Any, name: str) -> str:
     locale = await context.get_locale(umo)
     name = name.strip()
     if not name:
-        return translate("conv.rename_usage", locale)
+        return translate("conv.rename_usage", locale, p=command_prefix(context, event.unified_msg_origin))
     cid = await context.conversation_manager.get_curr_conversation_id(umo)
     if not cid:
-        return translate("conv.no_active", locale)
+        return translate("conv.no_active", locale, p=command_prefix(context, event.unified_msg_origin))
     await context.conversation_manager.update_conversation(umo, cid, title=name)
     return translate("conv.rename_done", locale)
 
@@ -149,14 +150,14 @@ async def delete(context: Any, event: Any) -> str:
     if runtime in THIRD_PARTY_SESSION_KEYS:
         active_event_registry.stop_all(umo, exclude=event)
         if not await clear_runner_state(context, umo, runtime):
-            return translate("conv.del_cleanup_incomplete", locale)
+            return translate("conv.del_cleanup_incomplete", locale, p=command_prefix(context, event.unified_msg_origin))
         _clean_group_context(event)
         return translate("conv.del_reset_done", locale)
 
     cid = await context.conversation_manager.get_curr_conversation_id(umo)
     if not cid:
-        return translate("conv.no_active", locale)
+        return translate("conv.no_active", locale, p=command_prefix(context, event.unified_msg_origin))
     active_event_registry.stop_all(umo, exclude=event)
     await context.conversation_manager.delete_conversation(umo, cid)
     _clean_group_context(event)
-    return translate("conv.del_done", locale)
+    return translate("conv.del_done", locale, p=command_prefix(context, event.unified_msg_origin))

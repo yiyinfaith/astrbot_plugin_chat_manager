@@ -6,6 +6,7 @@ from typing import Any
 
 from astrbot.core.session_overrides import get_overrides, update_overrides
 
+from .common import command_prefix
 from .i18n import translate
 from .runner import agent_runtime, profile_config
 
@@ -74,7 +75,7 @@ async def persona_list(context: Any, event: Any) -> str:
     return "\n".join([
         translate("persona.list_header", locale), *lines, *root,
         translate("persona.list_count", locale, count=len(personas)),
-        translate("persona.list_tip", locale),
+        translate("persona.list_tip", locale, p=command_prefix(context, event.unified_msg_origin)),
     ])
 
 
@@ -92,7 +93,7 @@ async def view(context: Any, event: Any, name: str) -> str:
     locale = await context.get_locale(event.unified_msg_origin)
     name = name.strip()
     if not name:
-        return translate("persona.view_usage", locale)
+        return translate("persona.view_usage", locale, p=command_prefix(context, event.unified_msg_origin))
     found = context.persona_manager.get_persona_v3_by_id(name)
     if not found:
         return translate("persona.view_missing", locale, name=name)
@@ -112,12 +113,13 @@ async def persona(context: Any, event: Any, name: str) -> str:
     name = name.strip()
     if not name:
         return translate(
-            "persona.help", locale, current=await described_persona(context, event, locale),
+            "persona.help", locale, p=command_prefix(context, umo),
+            current=await described_persona(context, event, locale),
             default=_display(_profile_default(context, umo), locale))
     if name in INHERIT_WORDS:
         await _select(context, umo, None)
         return translate("persona.inherit_done", locale)
     if not context.persona_manager.get_persona_v3_by_id(name):
-        return translate("persona.not_found", locale)
+        return translate("persona.not_found", locale, p=command_prefix(context, umo))
     await _select(context, umo, name)
-    return translate("persona.set_done", locale)
+    return translate("persona.set_done", locale, p=command_prefix(context, umo))

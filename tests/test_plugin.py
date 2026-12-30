@@ -21,7 +21,10 @@ class FakeContext:
     def __init__(self):
         self.conversation_manager = FakeConvMgr()
         self.locale = "zh-CN"
-        self.config = {"agent": {"runtime": "astrbot", "config": {}}, "platform_settings": {"unique_session": False}}
+        self.config = {
+            "agent": {"runtime": "astrbot", "config": {}}, "platform_settings": {"unique_session": False},
+            "wake_prefix": ["/"],
+        }
 
     def get_config(self, umo=None):
         return self.config
@@ -866,6 +869,35 @@ def test_persona(real):
         assert real.overrides[UMO] == {"agent.config.persona_id": "猫 娘"}
         await say("默认")
         assert real.overrides[UMO] == {}
+
+    run(go())
+
+
+def test_replies_use_configured_prefix(real):
+    """回复里提到的指令跟随 AstrBot 的指令前缀，不写死。"""
+    import re
+
+    p = real.plugin
+
+    async def replies():
+        calls = [
+            (p.persona_cmd, "猫 娘"), (p.persona_cmd, "无此人"), (p.persona_cmd, ""), (p.persona_list_cmd,),
+            (p.persona_view_cmd, ""), (p.llm_cmd, "乱写"), (p.switch_cmd,), (p.switch_cmd, 99),
+            (p.rename_cmd, " "), (p.rename_cmd, "x"), (p.delete_cmd,),
+        ]
+        return [(await ask(*call))[0] for call in calls] + [
+            (await collect(p.rewind_cmd(FakeEvent("回退 x"))))[0][1]]
+
+    async def go():
+        await real.db.initialize()
+        for prefixes, shown in ((["#", "/"], "#"), ([], ""), (["", "!"], "!")):
+            real.context.config["wake_prefix"] = prefixes
+            for locale in ("zh-CN", "en-US"):
+                real.context.locale = locale
+                texts = await replies()
+                assert not [t for t in texts if re.search(r"/[a-z一-龥]", t) or "{p" in t]
+                assert f"{shown}reset" in texts[0]
+                assert locale == "en-US" or f"发送 {shown}清空 或 {shown}reset 清空当前对话" in texts[0]
 
     run(go())
 

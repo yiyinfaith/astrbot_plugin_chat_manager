@@ -26,7 +26,7 @@ def _is_conflict_error(exc: Exception) -> bool:
 
 MAX_ROUNDS = 10
 EXPIRE_SECONDS = 30 * 60
-USAGE = "用法：/回退 [轮数]（1-10，默认 1）；/取消回退 恢复刚才删掉的对话"
+USAGE = "用法：{p}回退 [轮数]（1-10，默认 1）；{p}取消回退 恢复刚才删掉的对话"
 _SYSTEM_MARKERS = ("<RAG", "Memory>", "history_knowledge")
 _REMINDER = re.compile(r"<system_reminder>.*?(</system_reminder>|$)", re.S)
 
@@ -225,7 +225,7 @@ class Rewinder:
         if curr_cid == backup.conversation_id:
             await _safe_delete_conversation(conv_mgr, umo, backup.original_cid)
 
-    async def rewind(self, conv_mgr, umo: str, rounds: int) -> str:
+    async def rewind(self, conv_mgr, umo: str, rounds: int, prefix: str) -> str:
         async with self.lock:
             self._prune()
             gen_before = self._gen.get(umo, 0)
@@ -293,7 +293,7 @@ class Rewinder:
                         expected_history=expected_history,
                         original_cid=old_cid,
                     )
-        return f"🗑️ 已回退 {rounds} 轮对话:\n\n{preview(removed)}\n\n💡 下一次对话前发送 /取消回退 可以恢复"
+        return f"🗑️ 已回退 {rounds} 轮对话:\n\n{preview(removed)}\n\n💡 下一次对话前发送 {prefix}取消回退 可以恢复"
 
     async def restore(self, conv_mgr, umo: str) -> str:
         async with self.lock:
